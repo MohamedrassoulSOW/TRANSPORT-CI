@@ -113,8 +113,7 @@ TransportCI/
 ├── 📄 .env.example                    # Exemple configuration
 ├── 📄 .env                            # Configuration actuelle
 ├── 📱 TransportCI-Mobile/             # App Mobile
-│   ├── 📄 README.md                   # Documentation mobile
-│   └── 📄 AGENTS.md                   # Règles de développement
+│   └── 📄 README.md                   # Documentation mobile
 └── 🎛️ DIRECTEUR-APP/                 # Dashboard Web
     └── 📄 README.md                   # Documentation web
 ```
