@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Building2, User, Mail, Lock, ArrowRight, Eye, EyeOff, CheckCircle2 } from 'lucide-react';
+import { User, Mail, Lock, ArrowRight, Eye, EyeOff, CheckCircle2 } from 'lucide-react';
 import { resolveApiMobileUrl } from '../services/api';
 
 export default function RegisterCompany() {
   const navigate = useNavigate();
 
   const [form, setForm] = useState({
-    companyName: '',
     fullName: '',
     phone: '',
     email: '',
@@ -27,7 +26,7 @@ export default function RegisterCompany() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!form.companyName.trim() || !form.fullName.trim() || !form.phone.trim() || !form.email.trim() || !form.password.trim()) {
+    if (!form.fullName.trim() || !form.phone.trim() || !form.email.trim() || !form.password.trim()) {
       setError('Veuillez renseigner tous les champs obligatoires.');
       return;
     }
@@ -49,7 +48,6 @@ export default function RegisterCompany() {
           last_name: parts.slice(1).join(' ') || parts[0],
           email: form.email.trim(),
           password: form.password,
-          company_name: form.companyName.trim(),
           phone: form.phone.trim(),
         }),
       });
@@ -59,7 +57,12 @@ export default function RegisterCompany() {
         throw new Error(resData?.message || 'Impossible de créer le compte. Veuillez réessayer.');
       }
 
-      localStorage.setItem('company_register_name', form.companyName.trim());
+      localStorage.removeItem('company_register_name');
+      if (resData.otp_code) {
+        sessionStorage.setItem('company_register_otp', String(resData.otp_code));
+      } else {
+        sessionStorage.removeItem('company_register_otp');
+      }
       localStorage.setItem('company_register_manager', form.fullName.trim());
       localStorage.setItem('company_register_phone', form.phone.trim());
       localStorage.setItem('company_register_email', form.email.trim());
@@ -105,30 +108,6 @@ export default function RegisterCompany() {
           )}
 
           <form onSubmit={handleSubmit} className="company-register-form">
-            <div className="company-register-company-row">
-              <div className="company-register-field">
-                <label htmlFor="company-name">Nom de la compagnie <span>*</span></label>
-                <div className="company-register-input-wrap">
-                  <Building2 size={18} aria-hidden="true" />
-                  <input
-                    id="company-name"
-                    name="companyName"
-                    type="text"
-                    required
-                    maxLength={120}
-                    autoComplete="organization"
-                    value={form.companyName}
-                    onChange={update('companyName')}
-                    placeholder="Ex. Transport AD"
-                  />
-                </div>
-              </div>
-              <div className="company-register-preview" aria-live="polite">
-                <span>Aperçu du nom</span>
-                <strong>{form.companyName.trim() || 'Votre compagnie'}</strong>
-              </div>
-            </div>
-
             <div className="company-register-field company-register-field-full">
               <label htmlFor="manager-name">Nom complet du responsable <span>*</span></label>
               <div className="company-register-input-wrap">

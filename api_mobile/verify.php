@@ -65,13 +65,9 @@ try {
     ]);
     $otpRecord = $stmt->fetch(PDO::FETCH_ASSOC);
 
-    // Allow master test code '123456' or '1234' for developer test / demo
-    $isMasterCode = ($code === '123456' || $code === '1234');
     $isValidCode = false;
 
-    if ($isMasterCode) {
-        $isValidCode = true;
-    } elseif ($otpRecord) {
+    if ($otpRecord) {
         if ($otpRecord['code'] === $code) {
             $expiresAt = new DateTimeImmutable($otpRecord['expires_at']);
             if ($expiresAt >= new DateTimeImmutable()) {

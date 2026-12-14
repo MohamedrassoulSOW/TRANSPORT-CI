@@ -34,6 +34,8 @@ function isDashboardStats(value: unknown): value is DashboardStats {
 }
 
 const pageTitles: Record<string, string> = {
+  '': 'Réserver un billet',
+  voyageur: 'Réserver un billet',
   login: 'Connexion compagnie',
   connexion: 'Connexion compagnie',
   proprietaire: 'Espace compagnie',
@@ -110,7 +112,8 @@ function formatCurrency(value: number | string | undefined) {
 }
 
 export default function DashboardPage({ route, title, dashboardStats, dashboardUnavailable, hasSession }: DashboardPageProps) {
-  const isPublicFlow = ['login', 'connexion', 'register', 'inscription', 'verify', 'auth/verify', 'setup', 'onboarding/start', 'onboarding/setup', 'reset-password'].includes(route);
+  const isTravelerPage = route === '' || route === 'voyageur' || route.startsWith('voyageur/') || route === 'cgu' || route === 'confidentialite';
+  const isPublicFlow = isTravelerPage || ['login', 'connexion', 'register', 'inscription', 'verify', 'auth/verify', 'setup', 'onboarding/start', 'onboarding/setup', 'reset-password'].includes(route);
 
   return (
     <>

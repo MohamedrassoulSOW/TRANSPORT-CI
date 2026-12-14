@@ -27,3 +27,6 @@ Thumbs.db
 
 # Editor and agent metadata
 .sidecar/
+
+# Sauvegardes locales de la base
+database/backups/*.sql

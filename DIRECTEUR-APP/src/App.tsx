@@ -11,6 +11,14 @@ import LoginCompany from './pages/LoginCompany.jsx';
 import OnboardingStart from './pages/OnboardingStart.jsx';
 import CompanySetup from './pages/CompanySetup.jsx';
 import PasswordSetup from './pages/PasswordSetup.jsx';
+import TravelerShell from './pages/traveler/TravelerShell.jsx';
+import TravelerHome from './pages/traveler/TravelerHome.jsx';
+import TravelerAuth from './pages/traveler/TravelerAuth.jsx';
+import TravelerBook from './pages/traveler/TravelerBook.jsx';
+import TravelerTickets from './pages/traveler/TravelerTickets.jsx';
+import TravelerPayment from './pages/traveler/TravelerPayment.jsx';
+import LegalPage from './pages/traveler/LegalPage.jsx';
+import TravelerVerifyEmail from './pages/traveler/TravelerVerifyEmail.jsx';
 
 function isAuthUser(value: unknown): value is AuthUser {
   return typeof value === 'object'
@@ -109,6 +117,7 @@ function hasOwnerAccess(user: AuthUser | null) {
 }
 
 function getRoleHomePath(user: AuthUser | null) {
+  if (user?.role === 'client') return '/voyageur';
   if (user?.role === 'admin_ville') return '/admin-ville';
   if (user?.role === 'chef_gare') return '/chef-gare';
   if (user?.role === 'assistant') return '/';
@@ -123,6 +132,7 @@ function OwnerRoute() {
   if (user.role === 'admin_ville') return <Navigate to="/admin-ville" replace />;
   if (user.role === 'chef_gare') return <Navigate to="/chef-gare" replace />;
   if (hasOwnerAccess(user)) return <OwnerDashboard />;
+  if (user.role === 'client') return <Navigate to="/voyageur" replace />;
   return <Navigate to="/login" replace />;
 }
 
@@ -143,7 +153,18 @@ export default function App() {
         <Route path="/reset-password" element={<PasswordSetup />} />
 
         {/* Core Dashboards */}
-        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route element={<TravelerShell />}>
+          <Route path="/" element={<TravelerHome />} />
+          <Route path="/voyageur" element={<TravelerHome />} />
+          <Route path="/voyageur/connexion" element={<TravelerAuth mode="login" />} />
+          <Route path="/voyageur/inscription" element={<TravelerAuth mode="register" />} />
+          <Route path="/voyageur/reserver/:tripId" element={<TravelerBook />} />
+          <Route path="/voyageur/billets" element={<TravelerTickets />} />
+          <Route path="/voyageur/paiement" element={<TravelerPayment />} />
+          <Route path="/voyageur/verifier-email" element={<TravelerVerifyEmail />} />
+          <Route path="/cgu" element={<LegalPage kind="terms" />} />
+          <Route path="/confidentialite" element={<LegalPage kind="privacy" />} />
+        </Route>
         <Route path="/entreprises" element={<ProtectedRoute allowedRoles={['assistant']}><SuperAdminDashboard /></ProtectedRoute>} />
         <Route path="/utilisateurs" element={<ProtectedRoute allowedRoles={['assistant']}><SuperAdminDashboard /></ProtectedRoute>} />
         <Route path="/trajets-reservations" element={<ProtectedRoute allowedRoles={['assistant']}><SuperAdminDashboard /></ProtectedRoute>} />
@@ -153,7 +174,7 @@ export default function App() {
         <Route path="/proprietaire" element={<OwnerRoute />} />
         <Route path="/admin-ville" element={<ProtectedRoute allowedRoles={['admin_ville', 'assistant']}><CityAdminDashboard /></ProtectedRoute>} />
         <Route path="/chef-gare" element={<ProtectedRoute allowedRoles={['chef_gare']}><StationManagerDashboard /></ProtectedRoute>} />
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        <Route path="*" element={<Navigate to="/voyageur" replace />} />
       </Routes>
     </BrowserRouter>
   );

@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+$mailAutoload = dirname(__DIR__) . '/vendor/autoload.php';
+if (is_file($mailAutoload)) {
+    require_once $mailAutoload;
+}
+
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
@@ -82,6 +87,96 @@ class EmailService
     /**
      * Envoie un email d'invitation avec token
      */
+    public function sendAccountVerificationEmail(string $toEmail, string $toName, string $confirmUrl): bool
+    {
+        $safeName = htmlspecialchars($toName, ENT_QUOTES, 'UTF-8');
+        $safeUrl = htmlspecialchars($confirmUrl, ENT_QUOTES, 'UTF-8');
+        $subject = 'Confirmez votre compte TransportCI';
+        $body = "
+        <html>
+            <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #1d2932;'>
+                <div style='max-width: 560px; margin: 0 auto; padding: 24px;'>
+                    <h2 style='margin-bottom: 8px;'>Confirmez votre adresse mail</h2>
+                    <p>Bonjour <strong>{$safeName}</strong>,</p>
+                    <p>Pour activer votre compte TransportCI et réserver un billet, confirmez cette adresse.</p>
+                    <p style='margin: 28px 0;'>
+                        <a href='{$safeUrl}' style='display: inline-block; padding: 12px 18px; background: #e77924; color: #fff; text-decoration: none; border-radius: 8px; font-weight: bold;'>
+                            Confirmer mon compte
+                        </a>
+                    </p>
+                    <p style='color: #5d6b73; font-size: 13px;'>Ce lien expire dans 24 heures. Si vous n’êtes pas à l’origine de cette inscription, ignorez ce message.</p>
+                </div>
+            </body>
+        </html>";
+
+        return $this->sendEmail($toEmail, $toName, $subject, $body);
+    }
+
+    public function sendVerificationCodeEmail(string $toEmail, string $toName, string $code): bool
+    {
+        $safeName = htmlspecialchars($toName, ENT_QUOTES, 'UTF-8');
+        $safeCode = htmlspecialchars($code, ENT_QUOTES, 'UTF-8');
+        $subject = 'Votre code de validation TransportCI';
+        $body = "
+        <html>
+            <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #1d2932;'>
+                <div style='max-width: 560px; margin: 0 auto; padding: 24px;'>
+                    <h2>Code de validation</h2>
+                    <p>Bonjour <strong>{$safeName}</strong>,</p>
+                    <p>Utilisez ce code pour valider votre compte :</p>
+                    <p style='font-size: 28px; letter-spacing: 4px; font-weight: bold;'>{$safeCode}</p>
+                    <p style='color: #5d6b73; font-size: 13px;'>Ce code expire dans 15 minutes.</p>
+                </div>
+            </body>
+        </html>";
+
+        return $this->sendEmail($toEmail, $toName, $subject, $body);
+    }
+
+    public function sendReservationEmail(
+        string $toEmail,
+        string $toName,
+        string $reservationCode,
+        string $route,
+        string $when,
+        string $seat,
+        string $company,
+        string $price,
+        bool $confirmed
+    ): bool {
+        $safeName = htmlspecialchars($toName, ENT_QUOTES, 'UTF-8');
+        $safeCode = htmlspecialchars($reservationCode, ENT_QUOTES, 'UTF-8');
+        $safeRoute = htmlspecialchars($route, ENT_QUOTES, 'UTF-8');
+        $safeWhen = htmlspecialchars($when, ENT_QUOTES, 'UTF-8');
+        $safeSeat = htmlspecialchars($seat, ENT_QUOTES, 'UTF-8');
+        $safeCompany = htmlspecialchars($company, ENT_QUOTES, 'UTF-8');
+        $safePrice = htmlspecialchars($price, ENT_QUOTES, 'UTF-8');
+        $subject = $confirmed
+            ? 'Votre billet TransportCI ' . $reservationCode . ' est confirmé'
+            : 'Votre réservation TransportCI ' . $reservationCode;
+        $status = $confirmed
+            ? 'Le paiement est confirmé. Présentez ce code à l’embarquement.'
+            : 'Le siège est retenu. Terminez le paiement pour confirmer le billet.';
+        $body = "
+        <html>
+            <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #1d2932;'>
+                <div style='max-width: 560px; margin: 0 auto; padding: 24px;'>
+                    <h2>Réservation {$safeCode}</h2>
+                    <p>Bonjour <strong>{$safeName}</strong>,</p>
+                    <p>{$status}</p>
+                    <p>
+                        <strong>{$safeRoute}</strong><br>
+                        {$safeWhen}<br>
+                        {$safeCompany}<br>
+                        Siège {$safeSeat} · {$safePrice}
+                    </p>
+                </div>
+            </body>
+        </html>";
+
+        return $this->sendEmail($toEmail, $toName !== '' ? $toName : $toEmail, $subject, $body);
+    }
+
     public function sendInvitationEmail(string $toEmail, string $toName, string $inviteUrl, string $role): bool
     {
         $roleLabel = $this->getRoleLabel($role);
@@ -94,14 +189,13 @@ class EmailService
     private function sendEmail(string $toEmail, string $toName, string $subject, string $body): bool
     {
         try {
-            // Utilise PHPMailer si disponible, sinon mail() natif
             if ($this->usePhpMailer()) {
                 return $this->sendViaPhpMailer($toEmail, $toName, $subject, $body);
-            } else {
-                return $this->sendViaNativeMail($toEmail, $toName, $subject, $body);
             }
-        } catch (Exception $e) {
-            error_log("Email send error: " . $e->getMessage());
+
+            return $this->sendViaNativeMail($toEmail, $toName, $subject, $body);
+        } catch (Throwable $e) {
+            error_log('Email send error: ' . $e->getMessage());
             return false;
         }
     }
@@ -151,7 +245,13 @@ class EmailService
         $headers .= "Reply-To: {$this->fromEmail}\r\n";
 
         $to = "$toName <$toEmail>";
-        return mail($to, $subject, $body, $headers);
+        $sent = @mail($to, $subject, $body, $headers);
+        if ($sent !== true) {
+            error_log('Mail natif indisponible pour ' . $toEmail);
+            return false;
+        }
+
+        return true;
     }
 
     private function getPasswordResetEmailBody(string $name, string $resetLink): string

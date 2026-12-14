@@ -18,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/http.php';
 require_once __DIR__ . '/../services/PhoneNumber.php';
 
 try {
@@ -32,19 +32,20 @@ try {
         exit;
     }
 
-    $identifier = trim((string) ($data['phone'] ?? $data['identifier'] ?? ''));
+    $identifier = trim((string) ($data['identifier'] ?? $data['email'] ?? $data['phone'] ?? ''));
     $password = (string) ($data['password'] ?? '');
+    $isEmail = filter_var($identifier, FILTER_VALIDATE_EMAIL) !== false;
+    $normalizedPhone = $isEmail ? null : PhoneNumber::normalizeIvoryCoast($identifier);
 
-    $normalizedPhone = PhoneNumber::normalizeIvoryCoast($identifier);
-    if ($normalizedPhone === null || $password === '') {
+    if ($identifier === '' || $password === '' || (!$isEmail && $normalizedPhone === null)) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'Veuillez saisir un numéro de téléphone valide et votre code PIN.']);
+        echo json_encode(['success' => false, 'message' => 'Saisissez un numéro ou une adresse mail, et votre mot de passe.']);
         exit;
     }
 
-    $phoneVariants = PhoneNumber::variants($normalizedPhone);
+    $phoneVariants = $normalizedPhone !== null ? PhoneNumber::variants($normalizedPhone) : ['___NOMATCH___'];
     $phonePlaceholders = [];
-    $parameters = [];
+    $parameters = [':email' => $isEmail ? strtolower($identifier) : ''];
     foreach ($phoneVariants as $index => $phoneVariant) {
         $placeholder = ':phone_' . $index;
         $phonePlaceholders[] = $placeholder;
@@ -52,10 +53,13 @@ try {
     }
 
     $statement = $pdo->prepare("
-        SELECT id, first_name, last_name, email, phone_number, profile_photo_url, password_hash, role
+        SELECT id, first_name, last_name, email, email_verified_at, phone_number, profile_photo_url, password_hash, role
         FROM users
         WHERE role = 'client'
-        AND phone_number IN (" . implode(', ', $phonePlaceholders) . ")
+        AND (
+            email = :email
+            OR phone_number IN (" . implode(', ', $phonePlaceholders) . ")
+        )
         LIMIT 1
     ");
     $statement->execute($parameters);
@@ -67,6 +71,17 @@ try {
     if (!$user || !$passwordIsValid) {
         http_response_code(401);
         echo json_encode(['success' => false, 'message' => 'Identifiants incorrects.']);
+        exit;
+    }
+
+    if (transportci_is_production() && !empty($user['email']) && empty($user['email_verified_at'])) {
+        http_response_code(403);
+        echo json_encode([
+            'success' => false,
+            'verification_required' => true,
+            'email' => $user['email'],
+            'message' => 'Confirmez votre adresse mail avant de vous connecter.',
+        ], JSON_UNESCAPED_UNICODE);
         exit;
     }
 

@@ -26,14 +26,14 @@ try {
     $from = trim($_GET['from'] ?? '');
     $to = trim($_GET['to'] ?? '');
     $date = trim($_GET['date'] ?? '');
+    $catalog = $from === '' && $to === '';
 
-    if ($from === '' || $to === '') {
+    if (!$catalog && ($from === '' || $to === '')) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'Les paramètres "from" et "to" sont obligatoires.']);
+        echo json_encode(['success' => false, 'message' => 'Indiquez la ville de départ et la ville d’arrivée.']);
         exit;
     }
 
-    // Construire la requête
     $fromPattern = '%' . $from . '%';
     $toPattern = '%' . $to . '%';
 
@@ -70,6 +70,11 @@ try {
         INNER JOIN villes v2 ON s2.id_ville = v2.id
         WHERE t.status = 'publie'
         AND t.available_seats > 0
+    ";
+
+    $params = [];
+    if (!$catalog) {
+        $sql .= "
         AND (
             LOWER(v1.nom) LIKE LOWER(?)
             OR LOWER(s1.city) LIKE LOWER(?)
@@ -79,10 +84,9 @@ try {
             LOWER(v2.nom) LIKE LOWER(?)
             OR LOWER(s2.city) LIKE LOWER(?)
             OR LOWER(s2.name) LIKE LOWER(?)
-        )
-    ";
-
-    $params = [$fromPattern, $fromPattern, $fromPattern, $toPattern, $toPattern, $toPattern];
+        )";
+        $params = [$fromPattern, $fromPattern, $fromPattern, $toPattern, $toPattern, $toPattern];
+    }
 
     // Filtrer par date si fournie
     if ($date !== '') {
@@ -90,7 +94,9 @@ try {
         $params[] = $date;
     }
 
-    $sql .= " ORDER BY t.departure_time ASC";
+    $sql .= $catalog
+        ? " ORDER BY t.departure_date DESC, t.departure_time ASC LIMIT 24"
+        : " ORDER BY t.departure_date ASC, t.departure_time ASC";
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);

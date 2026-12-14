@@ -38,8 +38,9 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     jsonResponse(false, 'Méthode HTTP non autorisée.', null, null, 405);
 }
 
-require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/http.php';
 require_once __DIR__ . '/../services/PhoneNumber.php';
+require_once __DIR__ . '/../services/LoginThrottle.php';
 
 try {
     $pdo = Database::getInstance()->getConnection();
@@ -71,7 +72,7 @@ try {
     }
 
     $statement = $pdo->prepare("
-        SELECT id, first_name, last_name, email, phone_number, profile_photo_url, password_hash,
+        SELECT id, first_name, last_name, email, email_verified_at, phone_number, profile_photo_url, password_hash,
                CASE
                    WHEN EXISTS (
                        SELECT 1 FROM company_users cu
@@ -94,6 +95,9 @@ try {
         )
         LIMIT 1
     ");
+    $clientAddress = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+    LoginThrottle::assertAllowed($pdo, $identifier, $clientAddress);
+
     $statement->execute($parameters);
     $user = $statement->fetch(PDO::FETCH_ASSOC);
 
@@ -101,11 +105,21 @@ try {
     $passwordIsValid = password_verify($password, $user['password_hash'] ?? $dummyPasswordHash);
 
     if (!$user || !$passwordIsValid) {
+        LoginThrottle::record($pdo, $identifier, $clientAddress, false);
         jsonResponse(false, 'Identifiants ou code PIN incorrects.', null, null, 401);
     }
 
-    if ($user['role'] === 'client' && $isEmail) {
-        jsonResponse(false, 'Connectez-vous avec votre numéro de téléphone.', null, null, 401);
+    LoginThrottle::record($pdo, $identifier, $clientAddress, true);
+
+    if (transportci_is_production() && $user['role'] === 'client' && !empty($user['email']) && empty($user['email_verified_at'])) {
+        http_response_code(403);
+        echo json_encode([
+            'success' => false,
+            'verification_required' => true,
+            'email' => $user['email'],
+            'message' => 'Confirmez votre adresse mail avant de vous connecter.',
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
     }
 
     $allowedRoles = ['client', 'agent', 'admin', 'assistant', 'admin_ville', 'chef_gare', 'guichetier'];

@@ -4,10 +4,14 @@ ini_set('display_errors', 0);
 ini_set('log_errors', 1);
 error_reporting(E_ALL);
 
-header("Access-Control-Allow-Origin: *");
-header("Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS");
-header("Access-Control-Allow-Headers: Content-Type, Authorization");
+require_once __DIR__ . '/../config/http.php';
+transportci_send_cors(['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']);
 header('Content-Type: application/json; charset=utf-8');
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
+    http_response_code(204);
+    exit;
+}
 
 register_shutdown_function(static function (): void {
     $error = error_get_last();
@@ -20,11 +24,14 @@ register_shutdown_function(static function (): void {
         header('Content-Type: application/json; charset=utf-8');
     }
 
-    echo json_encode([
+    $payload = [
         'success' => false,
         'message' => 'Erreur serveur PHP.',
-        'debug' => $error['message'],
-    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    ];
+    if (!transportci_is_production()) {
+        $payload['debug'] = $error['message'];
+    }
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 });
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
@@ -50,7 +57,7 @@ if ($route === '') {
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && in_array($route, ['/', 'index.php'], true)) {
     $frontendUrl = $_ENV['APP_FRONTEND_URL'] ?? $_SERVER['APP_FRONTEND_URL'] ?? 'http://localhost:3000';
-    header('Location: ' . rtrim((string) $frontendUrl, '/') . '/login', true, 302);
+    header('Location: ' . rtrim((string) $frontendUrl, '/') . '/', true, 302);
     exit;
 }
 

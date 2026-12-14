@@ -82,6 +82,10 @@ export default function LoginCompany() {
 
       const role = user?.role;
 
+      if (role === 'client') {
+        navigate('/voyageur', { replace: true });
+        return;
+      }
       if (role === 'admin_ville') {
         navigate('/admin-ville', { replace: true });
         return;
@@ -202,6 +206,8 @@ export default function LoginCompany() {
               <p>
                 <span>Pas encore de compte ? </span>
                 <Link to="/register">Inscrire une compagnie</Link>
+                <span> · </span>
+                <Link to="/voyageur">Réserver un billet</Link>
               </p>
               <Link to="/verify" className="company-login-verify">Vérifier un compte avec code SMS</Link>
             </div>

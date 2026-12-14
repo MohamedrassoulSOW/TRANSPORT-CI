@@ -12,7 +12,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit;
 }
 
-require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/http.php';
+require_once __DIR__ . '/../services/SmsSender.php';
 
 try {
     $pdo = Database::getInstance()->getConnection();
@@ -49,12 +50,28 @@ try {
         ':expires_at' => $expiresAt,
     ]);
 
-    echo json_encode([
+    $sent = false;
+    if ($cleanPhone !== '') {
+        $sent = (new SmsSender())->send($cleanPhone, 'Votre code TransportCI est ' . $otpCode . '. Il expire dans 15 minutes.');
+    }
+
+    $payload = [
         'success' => true,
-        'message' => 'Un nouveau code vous a été envoyé.',
-        'otp_code' => $otpCode, // returned for dev testing
-    ]);
+        'message' => $sent
+            ? 'Un nouveau code vous a été envoyé.'
+            : 'Le code a été préparé. L’envoi SMS n’est pas configuré.',
+    ];
+    if (!transportci_is_production()) {
+        $payload['otp_code'] = $otpCode;
+    } elseif (!$sent) {
+        http_response_code(503);
+        echo json_encode(['success' => false, 'message' => 'L’envoi SMS n’est pas configuré.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE);
 } catch (Throwable $e) {
+    error_log('resend_otp.php : ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['success' => false, 'message' => 'Erreur: ' . $e->getMessage()]);
+    echo json_encode(['success' => false, 'message' => 'Impossible d’envoyer le code.']);
 }

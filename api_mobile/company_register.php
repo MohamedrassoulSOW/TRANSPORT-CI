@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     companyRegisterResponse(false, 'Méthode HTTP non autorisée.', 405);
 }
 
-require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/http.php';
 
 $input = json_decode(file_get_contents('php://input'), true);
 $firstName = trim((string) ($input['first_name'] ?? ''));
@@ -93,26 +93,48 @@ try {
         ]);
     }
 
-    // Insert demo OTP code '123456'
+    $otpCode = '';
+    $cleanPhone = '';
     if ($phone !== '' || $email !== '') {
-        $cleanPhone = preg_replace('/[^\d+]/', '', $phone);
-        $otpStmt = $pdo->prepare('INSERT INTO otp_verifications (user_id, phone_number, email, code, expires_at, is_verified) VALUES (:user_id, :phone, :email, "123456", DATE_ADD(NOW(), INTERVAL 1 HOUR), 0)');
+        $cleanPhone = preg_replace('/[^\d+]/', '', $phone) ?? '';
+        $otpCode = str_pad((string) random_int(100000, 999999), 6, '0', STR_PAD_LEFT);
+        $otpStmt = $pdo->prepare('INSERT INTO otp_verifications (user_id, phone_number, email, code, expires_at, is_verified) VALUES (:user_id, :phone, :email, :code, DATE_ADD(NOW(), INTERVAL 15 MINUTE), 0)');
         $otpStmt->execute([
             ':user_id' => $userId,
-            ':phone' => $cleanPhone ?: $phone,
+            ':phone' => $cleanPhone !== '' ? $cleanPhone : $phone,
             ':email' => $email,
+            ':code' => $otpCode,
         ]);
     }
 
     $pdo->commit();
-    companyRegisterResponse(true, 'Compte assistant créé avec succès.', 201, [
+
+    $mailSent = false;
+    try {
+        if ($cleanPhone !== '' && $otpCode !== '') {
+            require_once __DIR__ . '/../services/SmsSender.php';
+            (new SmsSender())->send($cleanPhone, 'Votre code TransportCI est ' . $otpCode . '. Il expire dans 15 minutes.');
+        }
+        if ($email !== '' && $otpCode !== '') {
+            require_once __DIR__ . '/../services/EmailService.php';
+            $mailSent = (new EmailService())->sendVerificationCodeEmail($email, trim($firstName . ' ' . $lastName), $otpCode);
+        }
+    } catch (Throwable $deliveryError) {
+        error_log('company_register.php envoi : ' . $deliveryError->getMessage());
+    }
+
+    $extra = [
         'user_id' => $userId,
         'company_id' => $companyId,
-    ]);
+    ];
+    if (!transportci_is_production() && !$mailSent && $otpCode !== '') {
+        $extra['otp_code'] = $otpCode;
+    }
+    companyRegisterResponse(true, 'Compte assistant créé avec succès.', 201, $extra);
 } catch (Throwable $exception) {
     if (isset($pdo) && $pdo->inTransaction()) {
         $pdo->rollBack();
     }
     error_log('Erreur company_register.php : ' . $exception->getMessage());
-    companyRegisterResponse(false, 'Impossible de créer le compte compagnie : ' . $exception->getMessage(), 500);
+    companyRegisterResponse(false, 'Impossible de créer le compte compagnie.', 500);
 }

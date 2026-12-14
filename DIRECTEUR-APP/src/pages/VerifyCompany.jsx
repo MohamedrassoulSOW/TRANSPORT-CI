@@ -12,19 +12,13 @@ export default function VerifyCompany() {
   const email = localStorage.getItem('company_register_email') || '';
   const isRegistrationPending = localStorage.getItem('company_registration_pending') === 'true';
 
-  const formatMaskedPhone = (p) => {
-    const digits = p.replace(/\D/g, '');
-    return digits.length >= 4 ? `•• •• ${digits.slice(-4)}` : p;
-  };
-
-  const displayPhone = formatMaskedPhone(rawPhone);
-
   const [digits, setDigits] = useState(Array(CODE_LENGTH).fill(''));
   const [activeIndex, setActiveIndex] = useState(0);
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [feedbackType, setFeedbackType] = useState('error');
   const [timer, setTimer] = useState(45);
+  const [devCode, setDevCode] = useState(() => sessionStorage.getItem('company_register_otp') || '');
 
   const inputsRef = useRef([]);
 
@@ -106,6 +100,7 @@ export default function VerifyCompany() {
 
       localStorage.setItem('company_verified', 'true');
       localStorage.removeItem('company_registration_pending');
+      sessionStorage.removeItem('company_register_otp');
       navigate('/onboarding/start');
     } catch (err) {
       setFeedbackType('error');
@@ -132,8 +127,12 @@ export default function VerifyCompany() {
       if (!response.ok || !data?.success) {
         throw new Error(data?.message || 'Impossible de renvoyer le code pour le moment.');
       }
+      if (data.otp_code) {
+        sessionStorage.setItem('company_register_otp', String(data.otp_code));
+        setDevCode(String(data.otp_code));
+      }
       setFeedbackType('success');
-      setFeedback(data.message || 'Un nouveau code SMS a été envoyé.');
+      setFeedback(data.message || 'Un nouveau code a été envoyé.');
     } catch (err) {
       setFeedbackType('error');
       setFeedback(err instanceof Error ? err.message : 'Impossible de renvoyer le code pour le moment.');
@@ -175,7 +174,9 @@ export default function VerifyCompany() {
 
         {/* Subtitle */}
         <p className="text-slate-500 text-[15px] leading-relaxed mb-8">
-          Un code SMS a été envoyé au numéro se terminant par {displayPhone}.
+          {devCode
+            ? `Le mail n’a pas pu partir. Saisissez ce code pour continuer : ${devCode}`
+            : `Un code a été envoyé à ${email}.`}
         </p>
 
         {/* Form */}

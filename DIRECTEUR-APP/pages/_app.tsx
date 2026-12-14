@@ -10,6 +10,7 @@ import '../src/pages/StationManagerDashboard.css';
 import 'leaflet/dist/leaflet.css';
 import '../src/components/OwnerSalesMap.css';
 import '../src/responsive.css';
+import '../src/pages/traveler/traveler.css';
 
 export default function AppShell({ Component, pageProps }: AppProps) {
   return (

@@ -32,9 +32,10 @@ try {
         SELECT
             b.id,
             b.reservation_code,
-            b.seat_number,
+            COALESCE(NULLIF(b.seat_label, ''), b.seat_number) AS seat_number,
             b.passenger_name,
             b.passenger_phone,
+            b.passenger_email,
             b.total_price,
             b.status,
             b.created_at,
@@ -45,18 +46,23 @@ try {
             t.arrival_time,
             c.name as company_name,
             c.logo_url as company_logo,
+            bus.label as bus_label,
+            bus.bus_type,
             s1.name as departure_station,
-            s1.city as departure_city,
+            COALESCE(NULLIF(v1.nom, ''), NULLIF(s1.city, ''), s1.name) as departure_city,
             s2.name as arrival_station,
-            s2.city as arrival_city,
+            COALESCE(NULLIF(v2.nom, ''), NULLIF(s2.city, ''), s2.name) as arrival_city,
             tk.id as ticket_id,
             tk.qr_payload,
             tk.status as ticket_status
         FROM bookings b
         INNER JOIN trips t ON b.trip_id = t.id
         INNER JOIN companies c ON t.company_id = c.id
+        LEFT JOIN buses bus ON t.bus_id = bus.id
         INNER JOIN stations s1 ON t.departure_station_id = s1.id
         INNER JOIN stations s2 ON t.arrival_station_id = s2.id
+        LEFT JOIN villes v1 ON v1.id = s1.id_ville
+        LEFT JOIN villes v2 ON v2.id = s2.id_ville
         LEFT JOIN tickets tk ON b.id = tk.booking_id
         WHERE b.client_id = ?
         ORDER BY b.created_at DESC
@@ -72,6 +78,7 @@ try {
             'seat_number' => $booking['seat_number'],
             'passenger_name' => $booking['passenger_name'],
             'passenger_phone' => $booking['passenger_phone'],
+            'passenger_email' => $booking['passenger_email'],
             'total_price' => (float)$booking['total_price'],
             'status' => $booking['status'],
             'created_at' => $booking['created_at'],
@@ -83,6 +90,8 @@ try {
                 'arrival_time' => substr($booking['arrival_time'], 0, 5),
                 'company_name' => $booking['company_name'],
                 'company_logo' => $booking['company_logo'],
+                'bus_label' => $booking['bus_label'],
+                'bus_type' => $booking['bus_type'],
                 'departure_station' => $booking['departure_station'],
                 'departure_city' => $booking['departure_city'],
                 'arrival_station' => $booking['arrival_station'],
